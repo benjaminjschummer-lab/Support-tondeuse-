@@ -19,6 +19,25 @@ Aucune dépendance : un seul fichier, `domoscan.py`, avec Python 3.8 ou plus ré
    ```
 3. Ouvrez **http://localhost:8765** dans le navigateur du téléphone et appuyez sur « Scanner mon Wi-Fi ».
 
+## Sur iPhone (gratuit, avec l'appli a-Shell)
+1. Installez **a-Shell** (gratuit, App Store).
+2. Ouvrez a-Shell et collez cette ligne (une seule fois) :
+   ```sh
+   curl -L -o domoscan.py https://raw.githubusercontent.com/benjaminjschummer-lab/Support-tondeuse-/claude/wonderful-cerf-2kzrn8/domoscan.py
+   ```
+3. Lancez le scan :
+   ```sh
+   python3 domoscan.py
+   ```
+   Au premier lancement, iOS demande l'accès au **réseau local** : répondez **Autoriser**, puis relancez.
+4. **Bouton sur l'écran d'accueil** : appli **Raccourcis** → « + » → ajoutez l'action a-Shell
+   **Execute Command** avec `python3 domoscan.py` (activez l'ouverture dans a-Shell)
+   → partagez le raccourci → **Sur l'écran d'accueil**. Un clic et le scan démarre.
+
+Sur iPhone, iOS bloque les annonces Bonjour/UPnP des applis gratuites : la détection repose sur les ports et les
+pages web des appareils. Les box domotiques (Home Assistant, Jeedom…), Shelly, Tasmota, Hue, Sonos, Chromecast,
+Tuya, Yeelight, Kasa et MQTT sont bien trouvés ; HomeKit/Matter purs le sont moins.
+
 ## Sur un ordinateur (Windows / Mac / Linux)
 ```sh
 python3 domoscan.py          # rapport dans le terminal
@@ -26,8 +45,6 @@ python3 domoscan.py --web    # interface web sur http://localhost:8765
 python3 domoscan.py --web --lan   # interface accessible depuis votre téléphone : http://IP-du-PC:8765
 python3 domoscan.py --json   # résultat brut
 ```
-L'iPhone ne permet pas de lancer ce genre de scan : utilisez un ordinateur sur le même Wi-Fi avec `--web --lan`,
-puis ouvrez l'adresse affichée dans Safari.
 
 ## Comment ça marche
 Le scan dure environ 15 à 20 secondes et combine :

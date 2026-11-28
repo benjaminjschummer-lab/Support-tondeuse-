@@ -16,6 +16,7 @@ import argparse
 import concurrent.futures as cf
 import ipaddress
 import json
+import platform
 import re
 import socket
 import ssl
@@ -150,6 +151,19 @@ for p in "F0:27:2D 74:C2:46 68:54:FD FC:65:DE 44:65:0D 0C:47:C9 A0:02:DC".split(
     OUI[p] = ("Amazon (Echo / Alexa)", "echo")
 
 CONF_LABEL = {1: "faible", 2: "moyenne", 3: "forte"}
+
+# iPhone / iPad (a-Shell, iSH…) : machine du type « iPhone14,2 »
+ON_IOS = platform.machine().startswith(("iPhone", "iPad", "iPod")) or sys.platform == "ios"
+
+
+def max_workers(wanted=256):
+    """Limite les connexions simultanées au nombre de fichiers ouvrables (256 sur iOS)."""
+    try:
+        import resource
+        soft = resource.getrlimit(resource.RLIMIT_NOFILE)[0]
+        return max(16, min(wanted, soft - 64))
+    except Exception:
+        return 64 if ON_IOS else wanted
 
 
 # ---------------------------------------------------------------------------
@@ -426,7 +440,7 @@ def port_scan(hosts, ports, timeout=0.6):
         return None
 
     targets = [(h, p) for h in hosts for p in ports]
-    with cf.ThreadPoolExecutor(256) as ex:
+    with cf.ThreadPoolExecutor(max_workers()) as ex:
         for res in ex.map(probe, targets):
             if res:
                 open_ports.setdefault(res[0], []).append(res[1])
@@ -613,6 +627,9 @@ def print_report(rep):
     print("Appareils vus : %d   dont domotique : %d\n" % (rep["nb_appareils"], rep["nb_domotique"]))
     if not rep["nb_domotique"]:
         print("Aucune domotique détectée sur ce Wi-Fi.")
+        if ON_IOS and not rep["nb_appareils"]:
+            print("\nAucun appareil vu : vérifiez Réglages > Confidentialité > Réseau local\n"
+                  "> a-Shell est bien activé, puis relancez le scan.")
     else:
         if rep["hubs"]:
             print("Box / passerelles domotiques : " + ", ".join(rep["hubs"]))
