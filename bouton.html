@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="DomoScan">
+<link rel="apple-touch-icon" href="icone-domoscan.png">
+<title>DomoScan</title>
+<style>
+:root{--bg:#fff;--ink:#0a0f0d;--mute:#3d4a44;--em:#00a86b;--pink:#ffd6e0;--pinkInk:#3a0f1c}
+@media(prefers-color-scheme:dark){:root{--bg:#04140d;--ink:#eaf7f0;--mute:#a9c4b6;--em:#19c486;--pink:#3a1d26;--pinkInk:#ffd6e0}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,-apple-system,sans-serif}
+main{max-width:640px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 28px) max(16px,env(safe-area-inset-right,0px)) 40px max(16px,env(safe-area-inset-left,0px))}
+h1{font-size:42px;line-height:1.05;letter-spacing:-.02em;margin:0 0 8px}
+p{margin:0 0 12px}.mute{color:var(--mute);font-size:15px}
+.btn{display:flex;align-items:center;justify-content:center;min-height:72px;border-radius:18px;background:var(--em);color:#fff;font-weight:800;font-size:23px;text-decoration:none;margin:22px 0 12px}
+.btn:active{transform:scale(.98)}
+.card{background:var(--pink);color:var(--pinkInk);border-radius:16px;padding:16px;margin-top:16px}
+.card h2{font-size:19px;margin:0 0 6px}.card a{color:inherit;font-weight:700}
+ol{margin:0;padding-left:20px}li{margin-bottom:4px}
+code{display:block;font-size:13px;overflow-wrap:anywhere;margin-top:8px;padding:8px;border-radius:8px;background:rgba(127,127,127,.15)}
+</style></head><body><main>
+<h1>DomoScan</h1>
+<p class="mute">Détecte la domotique sur votre Wi-Fi, son type et l'appli pour la piloter.</p>
+<a class="btn" id="go" href="ashell:curl%20-sL%20-o%20~/Documents/domoscan.py%20https://raw.githubusercontent.com/benjaminjschummer-lab/Support-tondeuse-/claude/wonderful-cerf-2kzrn8/domoscan.py%20%26%26%20python3%20~/Documents/domoscan.py">Scanner mon Wi-Fi</a>
+<p class="mute">Ouvre a-Shell et lance le scan (environ 20 s). La première fois, iOS demande l'accès au réseau local : touchez « Autoriser », puis relancez.</p>
+<div class="card"><h2>1. Une seule fois : installer a-Shell</h2>
+<p>Appli gratuite : <a href="https://apps.apple.com/app/id1473805438">ouvrir l'App Store</a>.</p></div>
+<div class="card"><h2>2. Mettre l'icône sur l'écran d'accueil</h2>
+<ol><li>Touchez <b>Partager</b> (carré avec une flèche) en bas de Safari.</li>
+<li>Choisissez <b>Sur l'écran d'accueil</b>, puis <b>Ajouter</b>.</li>
+<li>Ensuite, touchez l'icône DomoScan : le scan se lance directement.</li></ol></div>
+<p class="mute" style="margin-top:16px">Le bouton ne marche pas ? Copiez cette commande dans a-Shell :</p>
+<code>curl -sL -o ~/Documents/domoscan.py https://raw.githubusercontent.com/benjaminjschummer-lab/Support-tondeuse-/claude/wonderful-cerf-2kzrn8/domoscan.py && python3 ~/Documents/domoscan.py</code>
+<p class="mute" style="margin-top:16px">Ne scannez que votre propre réseau.</p>
+</main>
+<script>
+// Ouvert depuis l'icône de l'écran d'accueil : on lance le scan tout de suite.
+if (window.navigator.standalone) { location.href = document.getElementById('go').href; }
+</script>
+</body></html>
