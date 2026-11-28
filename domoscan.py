@@ -423,28 +423,45 @@ def tuya_listen(timeout=6.0):
 # ---------------------------------------------------------------------------
 # Scan de ports + empreinte HTTP
 # ---------------------------------------------------------------------------
-def port_scan(hosts, ports, timeout=0.6):
-    open_ports = {}
+def port_scan(hosts, ports, timeout=0.8):
+    """Renvoie {ip: [ports ouverts]} et l'ensemble des hôtes qui ont répondu
+    (même par un refus de connexion : l'appareil existe)."""
+    import errno
+    open_ports, alive = {}, set()
+    stats = {"erreurs": 0}
 
     def probe(target):
         ip, port = target
-        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        s.settimeout(timeout)
-        try:
-            if s.connect_ex((ip, port)) == 0:
-                return ip, port
-        except OSError:
-            pass
-        finally:
-            s.close()
+        for attempt in range(6):
+            s = None
+            try:
+                s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                s.settimeout(timeout)
+                code = s.connect_ex((ip, port))
+            except OSError as e:
+                code = e.errno
+            finally:
+                if s:
+                    s.close()
+            if code in (errno.EMFILE, errno.ENFILE, errno.ENOBUFS):
+                time.sleep(0.2 * (attempt + 1))  # trop de connexions ouvertes : on patiente
+                continue
+            if code == 0:
+                return ip, port, "open"
+            if code == errno.ECONNREFUSED:
+                return ip, port, "refused"
+            return None
+        stats["erreurs"] += 1
         return None
 
-    targets = [(h, p) for h in hosts for p in ports]
-    with cf.ThreadPoolExecutor(max_workers()) as ex:
+    targets = [(h, p) for p in ports for h in hosts]
+    with cf.ThreadPoolExecutor(max_workers(128)) as ex:
         for res in ex.map(probe, targets):
             if res:
-                open_ports.setdefault(res[0], []).append(res[1])
-    return open_ports
+                alive.add(res[0])
+                if res[2] == "open":
+                    open_ports.setdefault(res[0], []).append(res[1])
+    return open_ports, alive, stats["erreurs"]
 
 
 _SSL = ssl.create_default_context()
@@ -492,7 +509,7 @@ def scan(progress=print):
         f_ssdp = ex.submit(ssdp_scan)
         f_tuya = ex.submit(tuya_listen)
         f_ports = ex.submit(port_scan, hosts, SCAN_PORTS)
-        mdns, ssdp, tuya, ports = (f.result() for f in (f_mdns, f_ssdp, f_tuya, f_ports))
+        mdns, ssdp, tuya, (ports, alive, scan_errors) = (f.result() for f in (f_mdns, f_ssdp, f_tuya, f_ports))
     progress("Analyse des interfaces web des appareils…")
 
     web = {}
@@ -586,6 +603,11 @@ def scan(progress=print):
             d["mac"], d["vendor"] = mac, hint[0]
             add(d, hint[1] or "tuya", 1, "fabricant de la carte réseau : %s" % hint[0])
 
+    for ip in alive:
+        dev(ip)
+    if gateway is None and str(net.network_address + 1) in devices:
+        gateway = str(net.network_address + 1)  # iPhone : la box est presque toujours en .1
+
     # Mise en forme
     result = []
     for ip, d in devices.items():
@@ -610,7 +632,7 @@ def scan(progress=print):
     return {
         "reseau": str(net), "mon_ip": my_ip, "passerelle": gateway,
         "duree_s": round(time.time() - t0, 1),
-        "nb_appareils": len(result), "nb_domotique": len(domo),
+        "nb_appareils": len(result), "nb_domotique": len(domo), "erreurs_scan": scan_errors,
         "hubs": sorted(set(hubs)),
         "pilotable_telephone": any(t["pilotable"] for r in domo for t in r["domotique"]),
         "appareils": result,
@@ -624,7 +646,10 @@ def print_report(rep):
     print("\n=== DomoScan – réseau %s ===" % rep["reseau"])
     print("Votre IP : %s   Box/routeur : %s   Durée : %ss" %
           (rep["mon_ip"], rep["passerelle"] or "?", rep["duree_s"]))
-    print("Appareils vus : %d   dont domotique : %d\n" % (rep["nb_appareils"], rep["nb_domotique"]))
+    print("Appareils vus : %d   dont domotique : %d" % (rep["nb_appareils"], rep["nb_domotique"]))
+    if rep.get("erreurs_scan"):
+        print("(%d tests de ports n'ont pas pu être faits : limite du système)" % rep["erreurs_scan"])
+    print()
     if not rep["nb_domotique"]:
         print("Aucune domotique détectée sur ce Wi-Fi.")
         if ON_IOS and not rep["nb_appareils"]:
@@ -650,8 +675,9 @@ def print_report(rep):
     if others:
         print("Autres appareils (non domotiques ou non identifiés) :")
         for r in others:
-            print("  - %s  %s %s" % (r["ip"], r["nom"] or "", ("ports " + ",".join(map(str, r["ports"])))
-                                     if r["ports"] else ""))
+            print("  - %s  %s%s %s" % (r["ip"], r["nom"] or "appareil non identifié",
+                                       " [box internet]" if r["box_internet"] else "",
+                                       ("ports " + ",".join(map(str, r["ports"]))) if r["ports"] else ""))
     print("\nRappel : ne pilotez que des équipements qui vous appartiennent ou pour lesquels "
           "vous avez l'autorisation du propriétaire.")
 
