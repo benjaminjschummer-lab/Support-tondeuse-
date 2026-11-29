@@ -1,9 +1,10 @@
-"""Logo « LA PAIRE » : le texte seul, déformé pour remplir la silhouette du camion.
+"""Logo « LA PAIRE » : le texte seul dessine la silhouette du camion
+(principe des logos « mot en forme d'objet », type BUFFALO).
 
-Aucun élément ajouté : pas de roue, pas de cadre. Le contour de chaque lettre est
-vectorisé puis projeté dans une enveloppe courbe (haut et bas variables selon x),
-de sorte que le texte remplit toute la silhouette : nez arrondi, pare-brise,
-déflecteur de toit, caisse, et ondulations du bas au niveau des roues.
+Chaque lettre reste droite et lisible ; seuls son haut et son bas suivent le
+contour du camion :
+  L  -> capot / nez          A -> pare-brise (jambe gauche) et toit de cabine
+  PAIRE -> caisse haute       pieds des lettres -> passages de roue (entre les jambes du A et du R)
 
 Usage : pip install fonttools && python3 generate_logo.py
 """
@@ -13,49 +14,48 @@ from fontTools.ttLib import TTFont
 from fontTools.pens.basePen import BasePen
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FONT = os.path.join(HERE, "fonts", "Bungee-Regular.ttf")   # SIL OFL
+FONT = os.path.join(HERE, "fonts", "Anton-Regular.ttf")   # SIL OFL
 
-# ------------------------------------------------------------------ silhouette
-# Camion de 1000 de long, tourné vers la gauche, y vers le haut.
-LA_X = (0, 330)        # "LA"    -> cabine + déflecteur
-PAIRE_X = (346, 1000)  # "PAIRE" -> caisse
-BOX_TOP = 450
-WHEELS = (165, 790)    # position des roues (ondulations du bas)
-WAVE_DEPTH = 30        # profondeur des ondulations sous les roues
-WAVE_HALF = 125        # demi-largeur des ondulations
-BASE = 60              # bas de caisse
+# --------------------------------------------------------------- paramètres
+LENGTH = 1000
+GAP = 14            # espace entre lettres
+WORD_GAP = 26       # espace entre LA et PAIRE (cabine / caisse)
+CAB_END = 320       # fin de la cabine
+BOX_TOP = 470
+CAB_TOP = 330
+BASE = 30          # bas de caisse
+WHEEL_R = 62
+WHEELS = (234, 800)
+FOOT = 0.42         # part basse de la lettre qui s'étire vers les roues
 
 
 def ease(t):
     t = max(0.0, min(1.0, t))
-    return t * t * t * (t * (6 * t - 15) + 10)       # smootherstep
+    return t * t * (3 - 2 * t)
 
 
-def top(x):
-    if x < 45:                                        # nez arrondi
-        return 165 + 60 * math.sin(math.pi / 2 * x / 45)
-    if x < 340:
-        # pare-brise, puis court palier de toit, puis déflecteur qui rejoint la caisse
-        return 225 + (BOX_TOP - 225) * (0.55 * ease((x - 45) / 130)
-                                        + 0.45 * ease((x - 185) / 150))
-    if x > 985:                                       # arête arrière adoucie
-        return BOX_TOP - 6 * ((x - 985) / 15) ** 2
-    # caisse très légèrement bombée
-    return BOX_TOP + 8 * math.sin(math.pi * (x - 340) / 645)
+def top(x, letter):
+    if letter == "L":                       # capot : nez arrondi puis légère montée
+        return 205 + 45 * math.sin(math.pi / 2 * min(1, x / 40)) + 20 * ease((x - 40) / 80)
+    if letter == "A" and x < CAB_END:       # toit de cabine
+        return CAB_TOP
+    return BOX_TOP                          # caisse
 
 
 def bottom(x):
+    """Bas de caisse plat ; au-dessus des roues, le pied des lettres
+    s'arrondit en passage de roue (vide, aucune roue dessinée)."""
     b = BASE
+    if x < 25:                              # pare-chocs arrondi
+        b += 22 * (1 - math.sin(math.pi / 2 * x / 25))
     for cx in WHEELS:
-        d = abs(x - cx) / WAVE_HALF
-        if d < 1:
-            b -= WAVE_DEPTH * (0.5 + 0.5 * math.cos(math.pi * d))
-    if x < 30:                                        # pare-chocs arrondi
-        b += 25 * (1 - math.sin(math.pi / 2 * x / 30))
+        d = abs(x - cx)
+        if d < WHEEL_R:
+            b = max(b, BASE + math.sqrt(WHEEL_R ** 2 - d * d))
     return b
 
 
-# ------------------------------------------------------------------ glyphes
+# --------------------------------------------------------------- glyphes
 class FlattenPen(BasePen):
     def __init__(self, glyphset, steps=32):
         super().__init__(glyphset)
@@ -91,23 +91,20 @@ class FlattenPen(BasePen):
     _endPath = _closePath
 
 
-def word_contours(word, gap):
-    """Contours des lettres, chaque lettre collée à la précédente avec `gap`."""
-    font = TTFont(FONT)
-    gs, cmap = font.getGlyphSet(), font.getBestCmap()
-    cap = font["OS/2"].sCapHeight
-    out, x = [], 0
-    for ch in word:
-        pen = FlattenPen(gs)
-        gs[cmap[ord(ch)]].draw(pen)
-        xs = [p[0] for c in pen.contours for p in c]
-        shift = x - min(xs)
-        out += [[(px + shift, py) for px, py in c] for c in pen.contours]
-        x += max(xs) - min(xs) + gap
-    return out, x - gap, cap
+FONT_OBJ = TTFont(FONT)
+GS, CMAP = FONT_OBJ.getGlyphSet(), FONT_OBJ.getBestCmap()
+CAP = FONT_OBJ["OS/2"].sCapHeight
 
 
-def densify(poly, step=3):
+def glyph(ch):
+    pen = FlattenPen(GS)
+    GS[CMAP[ord(ch)]].draw(pen)
+    xs = [p[0] for c in pen.contours for p in c]
+    x0 = min(xs)
+    return [[(x - x0, y) for x, y in c] for c in pen.contours], max(xs) - x0
+
+
+def densify(poly, step=2.5):
     res = []
     for i, a in enumerate(poly):
         b = poly[(i + 1) % len(poly)]
@@ -116,32 +113,52 @@ def densify(poly, step=3):
     return res
 
 
-def warp(word, x0, x1, gap):
-    contours, width, cap = word_contours(word, gap)
-    out = []
-    for c in contours:
-        pts = []
-        for u, v in densify(c):
-            X = x0 + u / width * (x1 - x0)
-            t, b = top(X), bottom(X)
-            pts.append((X, b + v / cap * (t - b)))
-        out.append(pts)
+def layout(word, x0, x1):
+    """Répartit les lettres de `word` sur [x0, x1] proportionnellement à leur largeur."""
+    glyphs = [(ch,) + glyph(ch) for ch in word]
+    total = sum(w for _, _, w in glyphs)
+    scale = (x1 - x0 - GAP * (len(word) - 1)) / total
+    x, out = x0, []
+    for ch, contours, w in glyphs:
+        out.append((ch, contours, x, scale))
+        x += w * scale + GAP
     return out
 
 
-# ------------------------------------------------------------------ SVG
+def warp_letter(ch, contours, x0, scale):
+    polys = []
+    for c in contours:
+        pts = []
+        for u, v in densify(c):
+            X = x0 + u * scale
+            t, b = top(X, ch), bottom(X)
+            mid = BASE + FOOT * (t - BASE)
+            b = min(b, mid - 2)
+            s = max(0.0, min(1.0, v / CAP))
+            if s < FOOT:
+                Y = b + s / FOOT * (mid - b)
+            else:
+                Y = mid + (s - FOOT) / (1 - FOOT) * (t - mid)
+            pts.append((X, Y))
+        polys.append(pts)
+    return polys
+
+
+def shapes():
+    polys = []
+    for item in layout("LA", 0, CAB_END) + layout("PAIRE", CAB_END + WORD_GAP, LENGTH):
+        polys += warp_letter(*item)
+    return polys
+
+
+# --------------------------------------------------------------- SVG
 PAD = 30
-YMIN = BASE - WAVE_DEPTH
-W, H = 1000 + 2 * PAD, int(BOX_TOP + 10 - YMIN) + 2 * PAD
-
-
-def path_d(polys):
-    return " ".join("M" + "L".join(f"{x + PAD:.1f},{H - PAD - (y - YMIN):.1f}" for x, y in p) + "Z"
-                    for p in polys)
+W, H = LENGTH + 2 * PAD, BOX_TOP - BASE + 2 * PAD
 
 
 def build(fg="#111111", bg=None):
-    d = path_d(warp("LA", *LA_X, gap=30) + warp("PAIRE", *PAIRE_X, gap=30))
+    d = " ".join("M" + "L".join(f"{x + PAD:.1f},{H - PAD - (y - BASE):.1f}" for x, y in p) + "Z"
+                 for p in shapes())
     bg_rect = f'<rect width="100%" height="100%" fill="{bg}"/>' if bg else ""
     return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" '
             f'height="{H}" role="img" aria-label="La Paire">{bg_rect}'
